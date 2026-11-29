@@ -6,6 +6,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from database.models import MovieStatusEnum
 
 MAX_RELEASE_DELAY = datetime.timedelta(days=365)
+# ISO 3166-1 country code: alpha-3 ("USA") as in the task description,
+# alpha-2 ("US") is accepted too because the seed dataset and tests use it.
+COUNTRY_CODE_PATTERN = r"^[A-Z]{2,3}$"
 
 
 def validate_release_date(value: datetime.date) -> datetime.date:
@@ -86,7 +89,7 @@ class MovieCreateSchema(BaseModel):
     status: MovieStatusEnum
     budget: float = Field(ge=0)
     revenue: float = Field(ge=0)
-    country: str = Field(min_length=2, max_length=3)
+    country: str = Field(pattern=COUNTRY_CODE_PATTERN)
     genres: list[str] = Field(default_factory=list)
     actors: list[str] = Field(default_factory=list)
     languages: list[str] = Field(default_factory=list)

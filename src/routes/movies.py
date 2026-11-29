@@ -1,7 +1,10 @@
 import math
-from typing import Any, Iterable, Type, TypeVar
+from typing import Any, Callable, Coroutine, Iterable, Type, TypeVar
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,11 +20,35 @@ from schemas import (
     MovieUpdateSchema,
 )
 
-router = APIRouter()
-
 MOVIES_URL = "/theater/movies/"
 MOVIE_NOT_FOUND = "Movie with the given ID was not found."
 INVALID_INPUT = "Invalid input data."
+
+
+class InvalidBodyAs400Route(APIRoute):
+    """Return 400 "Invalid input data." when the request body fails validation.
+
+    Query and path parameter errors keep the default 422 response.
+    """
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        original_handler = super().get_route_handler()
+
+        async def handler(request: Request) -> Response:
+            try:
+                return await original_handler(request)
+            except RequestValidationError as exc:
+                if any(error["loc"] and error["loc"][0] == "body" for error in exc.errors()):
+                    return JSONResponse(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        content={"detail": INVALID_INPUT},
+                    )
+                raise
+
+        return handler
+
+
+router = APIRouter(route_class=InvalidBodyAs400Route)
 
 ModelT = TypeVar("ModelT")
 
