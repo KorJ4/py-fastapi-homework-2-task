@@ -4,11 +4,23 @@ from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from database.models import MovieStatusEnum
+from schemas.countries import ISO_ALPHA2_TO_ALPHA3, ISO_ALPHA3_CODES
 
 MAX_RELEASE_DELAY = datetime.timedelta(days=365)
-# ISO 3166-1 country code: alpha-3 ("USA") as in the task description,
-# alpha-2 ("US") is accepted too because the seed dataset and tests use it.
-COUNTRY_CODE_PATTERN = r"^[A-Z]{2,3}$"
+
+
+def validate_country_code(value: str) -> str:
+    """Accept only real ISO 3166-1 codes.
+
+    Alpha-3 ("USA") is the format from the task description. Alpha-2 ("US")
+    is mapped to alpha-3 only to check that it is a real country: it is stored
+    as given, because the seed dataset and the provided tests use alpha-2 codes.
+    """
+    code = value.strip().upper()
+    alpha3 = ISO_ALPHA2_TO_ALPHA3.get(code) if len(code) == 2 else code
+    if alpha3 not in ISO_ALPHA3_CODES:
+        raise ValueError("Country must be a valid ISO 3166-1 alpha-3 (or alpha-2) code.")
+    return code
 
 
 def validate_release_date(value: datetime.date) -> datetime.date:
@@ -89,12 +101,13 @@ class MovieCreateSchema(BaseModel):
     status: MovieStatusEnum
     budget: float = Field(ge=0)
     revenue: float = Field(ge=0)
-    country: str = Field(pattern=COUNTRY_CODE_PATTERN)
+    country: str
     genres: list[str] = Field(default_factory=list)
     actors: list[str] = Field(default_factory=list)
     languages: list[str] = Field(default_factory=list)
 
     _check_date = field_validator("date")(validate_release_date)
+    _check_country = field_validator("country")(validate_country_code)
 
 
 class MovieUpdateSchema(BaseModel):
